@@ -1,0 +1,399 @@
+---
+title: "Project2_Vignette"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Project2_Vignette}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+```{r setup, echo=FALSE}
+library(Project2MATH5793Korb)
+library(dplyr)
+library(ggplot2)
+library(tibble)
+```
+
+# Objective
+
+The goal of this vignette is to understand **how employee characteristics relate to salary levels** using four multivariate statistical methods:
+
+1. **Principal Component Analysis (PCA)**  
+2. **Factor Analysis (FA)**  
+3. **Model-Based Clustering (Mclust)**  
+4. **Linear Discriminant Analysis (LDA)**  
+
+Each method answers a different question:
+
+- **PCA:** What underlying dimensions summarize the variation in the data?  
+- **FA:** Is there a latent factor that explains correlations among variables?  
+- **Clustering:** Are there natural groups of employees with similar profiles?  
+- **LDA:** Can we predict salary categories from employee characteristics?  
+
+Together, these methods provide a comprehensive understanding of salary structure.
+
+# Data Source
+
+The dataset used throughout this analysis comes from a publicly available Kaggle dataset titled *“Realistic Multivariate Salary Prediction Data.”*  
+
+It was designed to mimic the structure and variability of real‑world salary data, including natural noise, imperfect relationships, and realistic ranges for each variable. This makes it well‑suited for demonstrating multivariate statistical methods, because it behaves like data analysts would encounter in practice rather than a perfectly clean textbook example.
+
+The dataset contains **five numeric columns**, each representing a measurable characteristic of an employee:
+
+- **Experience_Years** — total years of professional work experience  
+- **Education_Years** — years of formal education  
+- **Hours_Per_Week** — average weekly working hours  
+- **Certifications** — number of professional certifications earned  
+- **Salary_LPA** — annual salary (in lakhs per annum), which serves as the **target variable** for prediction and grouping
+
+These variables were chosen because they represent common predictors of salary in workforce analytics.  
+They also provide a balanced mix of continuous and count‑based numeric features, making the dataset ideal for PCA, Factor Analysis, Clustering, and LDA.
+
+## Data Cleaning
+
+Before analysis, the dataset is cleaned using the package’s `clean_data()` function to ensure:
+
+- all variables are numeric  
+- missing or infinite values are handled  
+- outliers are removed when requested  
+- the final dataset is complete and ready for multivariate modeling
+
+This creates a realistic foundation for exploring how employee characteristics relate to salary levels across multiple statistical frameworks.
+
+Before appling `clean_data` we have the following data errors which are commonly found in real world data.
+
+```{r, echo=FALSE}
+# ---- Count NA values per column (clean table output) ----
+na_counts <- salary %>%
+  summarise(across(
+    everything(),
+    ~ sum(is.na(.x)),
+    .names = "{.col}_NA_Count"
+  )) %>%
+  tidyr::pivot_longer(
+    cols = everything(),
+    names_to = "Variable",
+    values_to = "NA_Count"
+  ) %>%
+  mutate(
+    Variable = gsub("_NA_Count$", "", Variable)
+  )
+
+na_counts
+
+
+# ---- Count outliers per numeric column (IQR rule) ----
+num_df <- salary %>% select(where(is.numeric))
+
+outlier_counts <- num_df %>%
+  summarise(across(
+    everything(),
+    ~ {
+      Q1 <- quantile(.x, 0.25, na.rm = TRUE)
+      Q3 <- quantile(.x, 0.75, na.rm = TRUE)
+      IQR <- Q3 - Q1
+      lower <- Q1 - 1.5 * IQR
+      upper <- Q3 + 1.5 * IQR
+      sum(.x < lower | .x > upper, na.rm = TRUE)
+    },
+    .names = "{.col}_Outlier_Count"
+  )) %>%
+  tidyr::pivot_longer(
+    cols = everything(),
+    names_to = "Variable",
+    values_to = "Outlier_Count"
+  ) %>%
+  mutate(
+    Variable = gsub("_Outlier_Count$", "", Variable)
+  )
+
+outlier_counts
+```
+
+We can see that there are 60 null values in our data, this will cause errors when running our model. We also have 87 outliers in Certifications and 27 in Salary_LPA. Cleaning this data will allow us to better predict salary based on employee charactaristics. Our default null value handling will be to replace nulls with the average of it's column.
+
+```{r, echo=FALSE}
+salary_clean <- clean_data(salary)
+
+# ---- Count NA values per column (clean table output) ----
+na_counts <- salary_clean %>%
+  summarise(across(
+    everything(),
+    ~ sum(is.na(.x)),
+    .names = "{.col}_NA_Count"
+  )) %>%
+  tidyr::pivot_longer(
+    cols = everything(),
+    names_to = "Variable",
+    values_to = "NA_Count"
+  ) %>%
+  mutate(
+    Variable = gsub("_NA_Count$", "", Variable)
+  )
+
+na_counts
+
+
+# ---- Count outliers per numeric column (IQR rule) ----
+num_df <- salary_clean %>% select(where(is.numeric))
+
+outlier_counts <- num_df %>%
+  summarise(across(
+    everything(),
+    ~ {
+      Q1 <- quantile(.x, 0.25, na.rm = TRUE)
+      Q3 <- quantile(.x, 0.75, na.rm = TRUE)
+      IQR <- Q3 - Q1
+      lower <- Q1 - 1.5 * IQR
+      upper <- Q3 + 1.5 * IQR
+      sum(.x < lower | .x > upper, na.rm = TRUE)
+    },
+    .names = "{.col}_Outlier_Count"
+  )) %>%
+  tidyr::pivot_longer(
+    cols = everything(),
+    names_to = "Variable",
+    values_to = "Outlier_Count"
+  ) %>%
+  mutate(
+    Variable = gsub("_Outlier_Count$", "", Variable)
+  )
+
+outlier_counts
+```
+
+After cleaning we can see that all nulls and outliers have been resolved.
+
+# Principal Component Analysis (PCA)
+
+**Why PCA?**
+
+PCA is used to:
+
+- reduce dimensionality
+- identify major axes of variation
+- understand which variables contribute most to overall variability
+
+PCA assumes:
+
+- linear relationships
+- continuous numeric variables
+- meaningful covariance structure
+
+**PCA Model**
+
+```{r}
+pca_res <- pca_analysis(salary_clean)
+```
+
+
+**PCA Scree Plot**
+
+```{r, echo=FALSE, fig.width=7, fig.height=5}
+pca_res$scree_plot
+```
+
+**Interpretation:**
+
+The scree plot shows that PC1 explains ~35% of the variance, followed by PC2 (~21%). After PC4, the variance drops sharply, suggesting that two components capture most of the structure.
+
+**PCA Biplot**
+
+```{r, echo=FALSE, fig.width=7, fig.height=5}
+pca_res$biplot
+```
+
+**Interpretation:**
+
+- *Salary_LPA* and *Experience_Years* load strongly on PC1, indicating this component represents a salary–experience axis.
+- *Education_Years* loads strongly on PC3, suggesting it captures a different dimension of variation.
+- *Hours_Per_Week* and *Certifications* contribute moderately across components.
+
+**PCA Loadings Table**
+
+```{r, echo=FALSE}
+pca_res$findings_table
+```
+
+**Interpretation: ** 
+
+- PC1 is dominated by Salary and Experience (both negative loadings), meaning higher salary and experience move observations in the same direction along PC1.
+- PC2 contrasts Experience (positive) with Hours and Certifications (negative).
+
+# Factor Analysis (FA)
+
+**Why FA?**
+
+FA is used to identify latent constructs that explain correlations among variables.
+
+It assumes:
+
+- variables reflect underlying factors
+- residuals are uncorrelated
+- multivariate normality (approximate)
+
+We fit a **1-factor model**.
+
+```{r}
+fa_res <- factor_analysis(salary_clean)
+```
+
+**Factor Loadings**
+
+```{r, echo=FALSE}
+fa_res$findings_table
+```
+
+
+**Interpretation:**
+
+- Experience_Years loads -0.030, showing essentially no relationship
+- Hours_Per_Week loads 0.264
+- Education and Certifications load weakly
+
+This suggests a latent factor representing overall job seniority or career progression, mostly driven by hours worked
+
+If we wanted to test more factors we would need more variables.
+
+# Model-Based Clustering (Mclust)
+
+**Why Clustering?**
+
+- Clustering identifies natural groups of employees without using salary categories.
+
+Model-based clustering assumes:
+
+- data arise from a mixture of Gaussian distributions
+- each cluster has its own mean and covariance structure
+
+```{r}
+clust_res <- cluster_mclust(salary_clean)
+```
+
+**Cluster Summary**
+
+```{r, echo=FALSE}
+clust_res$findings_table
+```
+
+**Interpretation:**
+
+- Clusters differ primarily by mean salary, ranging from ~75 to ~111.
+- Higher-salary clusters tend to have higher experience and education.
+- Lower-salary clusters correspond to lower experience and fewer certifications.
+
+**Cluster Plot**
+
+```{r, echo=FALSE, fig.width=7, fig.height=5}
+clust_res$cluster_plot
+```
+
+**Interpretation: ** 
+
+Clusters separate most clearly along *Experience_Years* and *Education_Years*, suggesting these are key structural variables in the dataset.
+
+# Linear Discriminant Analysis (LDA)
+
+**Why LDA?**
+
+LDA predicts categorical salary levels from numeric predictors.
+
+It assumes:
+
+- multivariate normality within groups
+- equal covariance matrices across groups
+- linear boundaries between classes
+
+Before LDA, we create a salary_level factor using meaningful salary brackets.
+
+```{r, echo=FALSE, fig.width=7, fig.height=5}
+salary_ <- add_salary_level(salary_clean)
+
+# Barplot of number of observations in each salary level
+salary_ |>
+  dplyr::count(salary_level, name = "n") |>
+  ggplot2::ggplot(
+    ggplot2::aes(x = salary_level, y = n, fill = salary_level)
+  ) +
+  ggplot2::geom_col() +
+  ggplot2::labs(
+    title = "Number of Observations by Salary Level",
+    x = "Salary Level",
+    y = "Count"
+  ) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "none")
+```
+
+```{r}
+lda_res <- lda_analysis(salary_clean)
+```
+
+
+**LDA Canonical Plot**
+
+```{r, echo=FALSE, fig.width=7, fig.height=5}
+lda_res$lda_plot
+```
+
+**Interpretation: ** 
+
+LD1 explains 99.6% of the discriminating power.
+Salary categories separate primarily along LD1, with higher salary groups shifting rightward.
+
+**LDA Coefficients**
+
+```{r, echo=FALSE}
+rownames(lda_res$findings_table) <- NULL
+lda_res$findings_table
+```
+
+**Interpretation:**
+
+- Certifications has the strongest weight on LD1
+- Experience_Years and Education_Years contribute moderately
+- Hours_Per_Week contributes least
+
+This indicates that Certifications and Experience are the strongest predictors of salary category.
+
+**Prediction Accuracy**
+
+```{r, echo=FALSE, fig.width=7, fig.height=5}
+lda_res$accuracy_plot
+```
+
+**Interpretation:**
+
+- Middle salary categories (60–80, 80–100, 100–120) have the highest accuracy
+- Extreme categories (0–60 and 120–150) are harder to classify due to fewer observations
+
+# Integrated Findings
+
+Across all four analyses, a consistent pattern emerges:
+
+- Salary is strongly tied to Experience
+- Education contributes but is secondary
+- Certifications matter most for distinguishing salary categories
+- Hours worked per week has modest influence
+- Employees naturally cluster by experience and education
+- A single latent factor (career progression) explains much of the shared variance
+
+# Conclusion
+
+This multivariate analysis reveals that salary structure is primarily driven by experience, certifications, and education, with clear groupings and predictable salary categories.
+
+Each method contributed uniquely:
+
+- PCA identified major axes of variation
+- Factor Analysis revealed a latent “career progression” factor
+- Clustering uncovered natural employee groups
+- LDA demonstrated that salary categories are predictable from employee characteristics
+
+Together, these methods provide a comprehensive, interpretable understanding of salary determinants in the dataset.
