@@ -7,6 +7,7 @@
 #'
 #' @param data A data frame containing the salary variables.
 #' @param factors Number of factors to extract.
+#' @param target Column with target variable.
 #' @return A list with components: model, loadings, summary.
 #' @export
 #'

@@ -10,6 +10,8 @@ factor_analysis(data, factors = 1, target = "Salary_LPA")
 \item{data}{A data frame containing the salary variables.}
 
 \item{factors}{Number of factors to extract.}
+
+\item{target}{Column with target variable.}
 }
 \value{
 A list with components: model, loadings, summary.

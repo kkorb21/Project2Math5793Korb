@@ -7,8 +7,8 @@
 runMySalaryApp()
 }
 \description{
-Runs the interactive SHiny application that visualizes all four statistical models
+Runs the interactive Shiny application that visualizes all four statistical models.
 }
 \examples{
-runMySalaryApp()
+\dontrun{runMySalaryApp()}
 }
