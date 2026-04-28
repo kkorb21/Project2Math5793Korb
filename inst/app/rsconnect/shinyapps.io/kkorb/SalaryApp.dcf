@@ -4,7 +4,7 @@ username: kkorb
 account: kkorb
 server: shinyapps.io
 hostUrl: https://api.shinyapps.io/v1
-appId: 17243177
-bundleId: 11915782
+appId: 17243211
+bundleId: 11915810
 url: https://kkorb.shinyapps.io/SalaryApp/
 version: 1
